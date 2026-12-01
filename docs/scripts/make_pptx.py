@@ -1,6 +1,9 @@
 """生成课程展示 PPT：python docs/scripts/make_pptx.py
 所有文字、表格和流程图均为 PowerPoint 原生对象，可直接编辑。"""
+from io import BytesIO
 from pathlib import Path
+
+from PIL import Image
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
@@ -337,38 +340,50 @@ text(s, 1.5, 10.4, 31, 7, [
 notes(s, "数据来自 fenc_bench 工具，源文件、密文、输出都在同一块 SSD 上。4.5 GiB 时吞吐量的波动主要来自 SSD 写缓存和系统文件缓存。")
 
 # 10 实际运行效果（一） -------------------------------------------------------
+def screenshot(slide, filename, x, y, width, area=None):
+    path = IMG / filename
+    if area is None:
+        picture = slide.shapes.add_picture(str(path), cm(x), cm(y), width=cm(width))
+    else:
+        # 使用原始界面的局部截图，让后排也能看清操作和状态。
+        with Image.open(path) as image:
+            crop = image.crop(tuple(round(v * size) for v, size in zip(area, image.size * 2)))
+            stream = BytesIO()
+            crop.save(stream, format="PNG")
+            stream.seek(0)
+            picture = slide.shapes.add_picture(stream, cm(x), cm(y), width=cm(width))
+    return picture
+
+
 s = new_slide("实际运行效果（一）：选择文件 → 加密进度 → 生成密文")
-labels = [("截图 / 录屏区域 A\n文件选择与操作概要", "建议：加密页已选源文件、输出路径和口令"),
-          ("截图 / 录屏区域 B\n加密进度", "建议：进度区显示阶段、已处理字节与百分比"),
-          ("截图 / 录屏区域 C\n生成的密文", "建议：资源管理器中的 .fenc 文件与大小")]
-for i, (l1, l2) in enumerate(labels):
-    x = 1.3 + i * 10.55
-    box(s, x, 3.0, 10.0, 12.2, l1, GRAY_BG, RGBColor(0x9C, 0xA3, 0xAF), 16, True, color=MUTED, dashed=True)
-    text(s, x, 15.5, 10.0, 1.6, l2, size=12, color=MUTED, align=PP_ALIGN.CENTER)
-notes(s, """演示步骤（可替换占位框为实测截图，或切换到程序现场演示）：
-1. 双击 dist\\FileEncDec.exe，停留在“加密”选项卡。
-2. 点击“选择文件…”，选中一个几百 MiB 的文件（例如 D:\\资料 备份\\演示视频.mp4），输出文件自动变为“演示视频.mp4.fenc”。截图放入区域 A，指出“操作概要”中的源路径、文件大小、输出路径和模式。
-3. “加密方式”选“口令”，输入并确认口令（例如“演示 口令 2026”），说明口令默认遮蔽。
-4. 点击“开始加密”，在确认框点 OK。进度区显示“加密：正在分块处理”、已处理字节和百分比；此时拖动窗口证明界面不卡顿。截图或录屏放入区域 B。
-5. （可选）点击“取消”，展示“已取消，未生成输出文件”，然后重新开始。
-6. 完成后在资源管理器中打开所在文件夹，显示 .fenc 文件及其大小（比原文件多 58 字节头和每 MiB 16 字节标签），截图放入区域 C。""")
+text(s, 1.3, 3.1, 16.5, 1.0, "选择文件和口令", size=19, bold=True)
+screenshot(s, "01-encrypt-ready.png", 1.3, 4.6, 16.5, (0, 0, 1, 0.37))
+text(s, 1.3, 10.4, 16.5, 1.0, "开始前核对输出路径", size=17, bold=True)
+screenshot(s, "01-encrypt-ready.png", 1.3, 11.9, 16.5, (0, 0.62, 1, 0.83))
+
+text(s, 19.0, 3.1, 13.5, 1.0, "加密进度", size=19, bold=True)
+screenshot(s, "02-encrypt-progress.png", 19.0, 4.6, 13.5, (0, 0.83, 1, 1))
+text(s, 19.0, 7.0, 13.5, 1.5, "已处理 44 / 48 MiB（91%）", size=15, color=MUTED)
+text(s, 19.0, 10.4, 13.5, 1.0, "生成的密文", size=19, bold=True)
+screenshot(s, "demo-file-sizes.png", 19.0, 11.9, 13.5)
+text(s, 19.0, 16.3, 13.5, 1.0, "密文比原件增加 826 字节。", size=14, color=MUTED)
+notes(s, """在“加密”页选择 48 MiB 的演示文件“季度报告.pdf”，核对输出名“季度报告.pdf.fenc”，输入并确认口令。指出左侧的文件信息，再点击“开始加密”。
+右上是程序在 44 MiB 时的进度截图。完成后检查输出文件。右下按实际文件属性列出长度；差额来自 58 字节文件头和 48 个 16 字节认证标签。现场可用 PowerShell 的 Get-ChildItem -Force 查看文件及其 Length。""")
 
 # 11 实际运行效果（二） -------------------------------------------------------
 s = new_slide("实际运行效果（二）：SHA-256 对比与错误凭据反馈")
-box(s, 1.3, 3.0, 15.4, 12.2, "截图区域 D\n原件与恢复文件的 SHA-256 对比\n（PowerShell Get-FileHash）", GRAY_BG,
-    RGBColor(0x9C, 0xA3, 0xAF), 16, True, color=MUTED, dashed=True)
-box(s, 17.4, 3.0, 15.4, 12.2, "截图区域 E\n使用错误口令或无关私钥时的界面反馈", RED_BG, RED, 16, True, color=MUTED, dashed=True)
-text(s, 1.3, 15.5, 15.4, 1.6, "两行 Hash 完全相同 = 逐字节恢复", size=12, color=MUTED, align=PP_ALIGN.CENTER)
-text(s, 17.4, 15.5, 15.4, 1.6, "红字“凭据不匹配或文件损坏”，未生成输出文件", size=12, color=MUTED, align=PP_ALIGN.CENTER)
-notes(s, """演示步骤：
-1. 切换到“解密”选项卡，点击“选择文件…”选中上一页生成的 .fenc 文件。“识别结果”显示“v1 格式 · 口令模式”和原始大小。
-2. 先演示错误凭据：在“口令”中输入错误口令，把输出文件“另存为…”改成“演示视频-恢复.mp4”，点击“开始解密”。
-   进度区出现红字“解密失败：凭据不匹配或文件损坏”，并弹出相同提示；资源管理器中没有出现恢复文件，也没有 ~fenc- 临时文件。截图放入区域 E。
-   （公钥模式可选：选择一个用他人公钥加密的文件，私钥框提示“本机没有与该文件收件人指纹一致的私钥”。）
-3. 输入正确口令，再次点击“开始解密”，完成后显示“解密：已完成”。
-4. 打开 PowerShell，执行：
-   Get-FileHash 'D:\\资料 备份\\演示视频.mp4', 'D:\\资料 备份\\演示视频-恢复.mp4' -Algorithm SHA256 | Format-Table Hash, Path -AutoSize
-   两行 Hash 相同。截图放入区域 D。""")
+text(s, 1.3, 3.2, 16.3, 1.0, "正确口令：核对恢复文件", size=19, bold=True)
+text(s, 18.9, 3.2, 13.7, 1.0, "错误口令：认证失败", size=19, bold=True)
+screenshot(s, "demo-file-hashes.png", 1.3, 5.0, 16.3)
+screenshot(s, "04-decrypt-wrong-password.png", 18.9, 5.0, 13.7, (0, 0, 1, 0.31))
+screenshot(s, "04-decrypt-wrong-password.png", 18.9, 9.15, 13.7, (0, 0.83, 1, 1))
+text(s, 1.3, 14.0, 16.3, 2.2, "Get-FileHash 计算的两组 SHA-256 完全相同。", size=16, color=MUTED)
+text(s, 18.9, 14.0, 13.7, 2.2, "提示“凭据不匹配或文件损坏”，进度为 0%。", size=16, color=MUTED)
+notes(s, """在“解密”页选择同一份 .fenc 文件，把输出另存为“季度报告-恢复.pdf”。先用错误口令演示右侧的认证失败提示，再输入正确口令恢复文件。
+在演示文件所在目录执行 Get-FileHash -LiteralPath '季度报告.pdf','季度报告-恢复.pdf' -Algorithm SHA256。左侧列出实测的完整摘要，每个摘要分两行显示。""")
+
+
+
 
 # 12 总结 --------------------------------------------------------------------
 s = new_slide("总结与后续")
