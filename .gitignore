@@ -1,0 +1,5 @@
+/build*/
+/dist/
+/bench-work/
+*.user
+~$*
