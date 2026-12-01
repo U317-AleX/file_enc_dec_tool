@@ -69,6 +69,9 @@ def text(slide, x, y, w, h, lines, size=16, bold=False, color=INK, align=PP_ALIG
             t, opts = line
             b, c, s = opts.get("bold", b), opts.get("color", c), opts.get("size", s)
             mark = bullet and not b  # 加粗的栏目标题不加项目符号
+            if b:
+                props = p._p.get_or_add_pPr()
+                props.append(props.makeelement(qn("a:buNone"), {}))
         r = p.add_run()
         r.text = ("• " if mark else "") + t
         set_font(r, s, b, c)
@@ -85,7 +88,8 @@ def box(slide, x, y, w, h, label, fill=BLUE_BG, line=BLUE, size=14, bold=False, 
     if dashed:
         sp.line.dash_style = 4  # 虚线
     if shape == MSO_SHAPE.ROUNDED_RECTANGLE:
-        sp.adjustments[0] = 0.12 if h < 4 else 0.04
+        # 截图占位框使用固定的 1.2 mm 圆角。
+        sp.adjustments[0] = 0.12 / min(w, h) if dashed else (0.12 if h < 4 else 0.04)
     sp.shadow.inherit = False
     tf = sp.text_frame
     tf.word_wrap = True
@@ -121,7 +125,8 @@ def header(slide, title, sub=None):
     bar.fill.solid()
     bar.fill.fore_color.rgb = BLUE
     bar.line.fill.background()
-    text(slide, 1.2, 0.6, 30, 1.4, title, size=28, bold=True)
+    text(slide, 1.2, 0.4 if sub else 0.6, 30, 1.4, title, size=28, bold=True,
+         spacing=1.0 if sub else 1.15)
     if sub:
         text(slide, 1.2, 2.15, 30, 0.9, sub, size=14, color=MUTED)
 
@@ -176,8 +181,8 @@ bg = s.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_he
 bg.fill.solid()
 bg.fill.fore_color.rgb = RGBColor(0x1E, 0x3A, 0x6E)
 bg.line.fill.background()
-text(s, 2.5, 5.2, 29, 2.2, "文件加密解密工具", size=48, bold=True, color=WHITE)
-text(s, 2.5, 7.6, 29, 1.4, "如何把文件安全地发给收件人", size=26, color=RGBColor(0xC7, 0xD7, 0xF5))
+text(s, 2.5, 5.0, 29, 2.2, "文件加密解密工具", size=48, bold=True, color=WHITE)
+text(s, 2.5, 8.05, 29, 1.4, "如何把文件安全地发给收件人", size=26, color=RGBColor(0xC7, 0xD7, 0xF5))
 text(s, 2.5, 10.4, 29, 2.6, ["C++17 · Qt 6 Widgets · Windows CNG",
                               "口令模式：PBKDF2-HMAC-SHA-256 + AES-256-GCM",
                               "收件人公钥模式：RSA-3072 OAEP-SHA-256 + AES-256-GCM"],
